@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>個人資產負債管理系統</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --primary-bg: #fdfbf7;
+            --asset-color: #ff9f43;
+            --liability-color: #54a0ff;
+            --net-worth-color: #10ac84;
+            --card-bg: #ffffff;
+            --text-dark: #2d3436;
+        }
+
+        body {
+            font-family: "PingFang TC", "Microsoft JhengHei", sans-serif;
+            background-color: var(--primary-bg);
+            color: var(--text-dark);
+            margin: 0;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1100px;
+            margin: 0 auto;
+        }
+
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 25px;
+            padding-bottom: 15px;
+            border-bottom: 2px solid #eee;
+        }
+
+        .btn-group {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        button {
+            padding: 10px 18px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.2s;
+        }
+
+        .btn-mask { background-color: #636e72; color: white; }
+        .btn-save { background-color: #0984e3; color: white; }
+        .btn-reset { background-color: #d63031; color: white; }
+        button:hover { opacity: 0.8; transform: translateY(-1px); }
+
+        .dashboard {
+            display: grid;
+            grid-template-columns: 1.2fr 1fr;
+            gap: 20px;
+        }
+
+        @media (max-width: 850px) {
+            .dashboard { grid-template-columns: 1fr; }
+        }
+
+        .card {
+            background: var(--card-bg);
+            padding: 25px;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.05);
+        }
+
+        .summary-banner {
+            grid-column: 1 / -1;
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            text-align: center;
+            background: #2d3436;
+            color: white;
+            padding: 20px;
+        }
+
+        .summary-item .label { font-size: 0.9rem; opacity: 0.8; }
+        .summary-item .value { font-size: 1.6rem; font-weight: bold; margin-top: 5px; }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 10px;
+        }
+
+        th, td {
+            padding: 12px 8px;
+            text-align: left;
+            border-bottom: 1px solid #f1f1f1;
+        }
+
+        input {
+            width: 90%;
+            padding: 8px;
+            border: 1px solid #dfe6e9;
+            border-radius: 4px;
+            text-align: right;
+            font-size: 1rem;
+            background: #f9f9f9;
+        }
+
+        input:focus { background: white; border-color: #74b9ff; outline: none; }
+
+        .masked { filter: blur(6px); pointer-events: none; }
+
+        .chart-box {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 300px;
+        }
+
+        h2 { margin-top: 0; color: #0984e3; font-size: 1.25rem; border-left: 4px solid #0984e3; padding-left: 10px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <h1>個人資產負債管理系統</h1>
+        <div class="btn-group">
+            <button class="btn-mask" onclick="toggleMask()">隱藏/顯示金額</button>
+            <button class="btn-save" onclick="saveToLocal()">儲存資料</button>
+            <button class="btn-reset" onclick="resetToAvg()">重置平均值</button>
+        </div>
+    </header>
+
+    <div class="dashboard">
+        <div class="card summary-banner">
+            <div class="summary-item">
+                <div class="label">總資產 (A)</div>
+                <div id="total-assets" class="value">0</div>
+            </div>
+            <div class="summary-item">
+                <div class="label">總負債 (B)</div>
+                <div id="total-liabilities" class="value">0</div>
+            </div>
+            <div class="summary-item">
+                <div class="label">淨資產 (A-B)</div>
+                <div id="net-worth" class="value" style="color: #55efc4;">0</div>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>資產明細</h2>
+            <table>
+                <tr><th>項目</th><th>金額 (TWD)</th></tr>
+                <tr><td>銀行存款</td><td><input type="number" class="asset-input" data-key="cash" value="1200000"></td></tr>
+                <tr><td>股票/基金</td><td><input type="number" class="asset-input" data-key="stocks" value="1500000"></td></tr>
+                <tr><td>保險解約金</td><td><input type="number" class="asset-input" data-key="insurance" value="800000"></td></tr>
+                <tr><td>外幣資產</td><td><input type="number" class="asset-input" data-key="forex" value="300000"></td></tr>
+                <tr><td>不動產估值</td><td><input type="number" class="asset-input" data-key="realestate" value="18000000"></td></tr>
+                <tr><td>其他資產</td><td><input type="number" class="asset-input" data-key="other_a" value="200000"></td></tr>
+            </table>
+
+            <h2 style="margin-top: 30px; border-color: #e17055; color: #e17055;">負債明細</h2>
+            <table>
+                <tr><th>項目</th><th>金額 (TWD)</th></tr>
+                <tr><td>房貸殘額</td><td><input type="number" class="liability-input" data-key="mortgage" value="9500000"></td></tr>
+                <tr><td>信用貸款</td><td><input type="number" class="liability-input" data-key="credit" value="300000"></td></tr>
+                <tr><td>汽車貸款</td><td><input type="number" class="liability-input" data-key="car" value="400000"></td></tr>
+                <tr><td>其他負債</td><td><input type="number" class="liability-input" data-key="other_l" value="50000"></td></tr>
+            </table>
+        </div>
+
+        <div class="card chart-box">
+            <h3>資產配置比例</h3>
+            <canvas id="assetChart"></canvas>
+            <h3 style="margin-top: 40px;">資產 vs 負債</h3>
+            <canvas id="ratioChart"></canvas>
+        </div>
+    </div>
+</div>
+
+<script>
+    let assetChart, ratioChart;
+    const defaultData = {
+        cash: 1200000, stocks: 1500000, insurance: 800000, forex: 300000, realestate: 18000000, other_a: 200000,
+        mortgage: 9500000, credit: 300000, car: 400000, other_l: 50000
+    };
+
+    function init() {
+        loadFromLocal();
+        calculate();
+        setupCharts();
+        
+        // 監聽所有輸入框
+        document.querySelectorAll('input').forEach(input => {
+            input.addEventListener('input', () => {
+                calculate();
+                updateCharts();
+            });
+        });
+    }
+
+    function calculate() {
+        let totalA = 0;
+        document.querySelectorAll('.asset-input').forEach(i => totalA += Number(i.value));
+        
+        let totalL = 0;
+        document.querySelectorAll('.liability-input').forEach(i => totalL += Number(i.value));
+
+        document.getElementById('total-assets').innerText = totalA.toLocaleString();
+        document.getElementById('total-liabilities').innerText = totalL.toLocaleString();
+        document.getElementById('net-worth').innerText = (totalA - totalL).toLocaleString();
+    }
+
+    function toggleMask() {
+        document.querySelectorAll('.value, input').forEach(el => el.classList.toggle('masked'));
+    }
+
+    function saveToLocal() {
+        const data = {};
+        document.querySelectorAll('input').forEach(input => {
+            data[input.dataset.key] = input.value;
+        });
+        localStorage.setItem('finance_data_v1', JSON.stringify(data));
+        alert('資料已儲存！下次開啟網頁時會自動載入。');
+    }
+
+    function loadFromLocal() {
+        const saved = localStorage.getItem('finance_data_v1');
+        if (saved) {
+            const data = JSON.parse(saved);
+            document.querySelectorAll('input').forEach(input => {
+                if (data[input.dataset.key]) input.value = data[input.dataset.key];
+            });
+        }
+    }
+
+    function resetToAvg() {
+        if(confirm('要將數值重置為國人平均值嗎？')) {
+            document.querySelectorAll('input').forEach(input => {
+                input.value = defaultData[input.dataset.key] || 0;
+            });
+            calculate();
+            updateCharts();
+        }
+    }
+
+    function setupCharts() {
+        const assetCtx = document.getElementById('assetChart').getContext('2d');
+        assetChart = new Chart(assetCtx, {
+            type: 'pie',
+            data: {
+                labels: ['存款', '股票', '保險', '外幣', '房產', '其他'],
+                datasets: [{
+                    backgroundColor: ['#74b9ff', '#ff7675', '#55efc4', '#ffeaa7', '#a29bfe', '#dfe6e9'],
+                    data: [0,0,0,0,0,0]
+                }]
+            },
+            options: { responsive: true, plugins: { legend: { position: 'bottom' } } }
+        });
+
+        const ratioCtx = document.getElementById('ratioChart').getContext('2d');
+        ratioChart = new Chart(ratioCtx, {
+            type: 'doughnut',
+            data: {
+                labels: ['淨資產', '負債'],
+                datasets: [{
+                    backgroundColor: ['#10ac84', '#ee5253'],
+                    data: [0,0]
+                }]
+            },
+            options: { responsive: true, plugins: { legend: { position: 'bottom' } } }
+        });
+        updateCharts();
+    }
+
+    function updateCharts() {
+        const assetVals = Array.from(document.querySelectorAll('.asset-input')).map(i => Number(i.value));
+        assetChart.data.datasets[0].data = assetVals;
+        assetChart.update();
+
+        const totalA = assetVals.reduce((a, b) => a + b, 0);
+        let totalL = 0;
+        document.querySelectorAll('.liability-input').forEach(i => totalL += Number(i.value));
+        
+        ratioChart.data.datasets[0].data = [Math.max(0, totalA - totalL), totalL];
+        ratioChart.update();
+    }
+
+    window.onload = init;
+</script>
+
+</body>
+</html>
